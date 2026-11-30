@@ -25,6 +25,7 @@ def on_message(client, userdata, msg):
     faults = data.get("faults", {}).get("last_active", [])
 
     print(f"t={t}  T={temp:.3f}°C  pH={ph:.3f}  RPM={rpm:.1f} heater={heater:.3f}  faults={faults}")
+    
 
 client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
 client.on_connect = on_connect
