@@ -1,0 +1,5 @@
+stream,samples,tp,tn,fp,fn,precision,recall,f1,false_alarm_rate,faults,faults_caught,mean_delay_s,max_delay_s,alarms,false_alarms
+nofaults_20261130_170207.csv,77,0,77,0,0,,,,0.0,0,0,,,0,0
+nofaults_20261130_170629.csv,2078,0,2078,0,0,,,,0.0,0,0,,,0,0
+single_fault_20261202_114125.csv,1419,182,1182,52,3,0.7778,0.9838,0.8687,0.0421,3,3,1.0,1.0,4,1
+three_faults_20261202_114125.csv,1420,666,640,78,36,0.8952,0.9487,0.9212,0.1086,9,8,3.25,9.0,9,0

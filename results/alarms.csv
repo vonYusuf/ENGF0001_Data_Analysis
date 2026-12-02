@@ -1,0 +1,14 @@
+stream,alarm_no,start_s,duration_s,suspects,during_labelled_fault
+single_fault_20261202_114125.csv,1,11.0,46.0,temperature loop,False
+single_fault_20261202_114125.csv,2,388.0,75.0,therm_voltage_bias,True
+single_fault_20261202_114125.csv,3,1060.0,59.0,therm_voltage_bias,True
+single_fault_20261202_114125.csv,4,1143.0,66.0,therm_voltage_bias,True
+three_faults_20261202_114125.csv,1,4.0,70.0,temperature loop;therm_voltage_bias,True
+three_faults_20261202_114125.csv,2,85.0,88.0,heater_power_loss,True
+three_faults_20261202_114125.csv,3,228.0,7.0,ph_offset_bias,True
+three_faults_20261202_114125.csv,4,253.0,223.0,ph_offset_bias,True
+three_faults_20261202_114125.csv,5,588.0,103.0,heater_power_loss;therm_voltage_bias;ph_offset_bias,True
+three_faults_20261202_114125.csv,6,818.0,143.0,ph_offset_bias;therm_voltage_bias,True
+three_faults_20261202_114125.csv,7,1005.0,40.0,temperature loop;heater_power_loss,True
+three_faults_20261202_114125.csv,8,1050.0,73.0,ph_offset_bias;heater_power_loss,True
+three_faults_20261202_114125.csv,9,1369.0,38.0,ph_offset_bias,True

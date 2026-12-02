@@ -1,0 +1,13 @@
+stream,fault_no,start_s,duration_s,faults,detected,delay_s,samples,alarmed_samples,alarmed_fraction,named_as
+single_fault_20261202_114125.csv,1,387.0,73.0,therm_voltage_bias,True,1.0,70,69,0.986,therm_voltage_bias
+single_fault_20261202_114125.csv,2,1059.0,56.0,therm_voltage_bias,True,1.0,54,53,0.981,therm_voltage_bias
+single_fault_20261202_114125.csv,3,1142.0,64.0,therm_voltage_bias,True,1.0,61,60,0.984,therm_voltage_bias
+three_faults_20261202_114125.csv,1,48.0,118.0,therm_voltage_bias;heater_power_loss,True,0.0,112,102,0.911,therm_voltage_bias;heater_power_loss
+three_faults_20261202_114125.csv,2,227.0,4.0,ph_offset_bias,True,1.0,4,3,0.75,ph_offset_bias
+three_faults_20261202_114125.csv,3,251.0,221.0,ph_offset_bias,True,2.0,209,207,0.99,ph_offset_bias
+three_faults_20261202_114125.csv,4,579.0,109.0,heater_power_loss;therm_voltage_bias;ph_offset_bias,True,9.0,103,95,0.922,heater_power_loss;therm_voltage_bias;ph_offset_bias
+three_faults_20261202_114125.csv,5,816.0,141.0,ph_offset_bias;therm_voltage_bias,True,2.0,134,132,0.985,ph_offset_bias;therm_voltage_bias
+three_faults_20261202_114125.csv,6,996.0,42.0,heater_power_loss,True,9.0,40,31,0.775,temperature loop;heater_power_loss
+three_faults_20261202_114125.csv,7,1049.0,67.0,ph_offset_bias;heater_power_loss,True,1.0,64,63,0.984,ph_offset_bias;heater_power_loss
+three_faults_20261202_114125.csv,8,1289.0,1.0,ph_offset_bias,False,,1,0,0.0,
+three_faults_20261202_114125.csv,9,1367.0,37.0,ph_offset_bias,True,2.0,35,33,0.943,ph_offset_bias

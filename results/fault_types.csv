@@ -1,0 +1,5 @@
+stream,fault_type,samples,alarmed_samples,recall
+single_fault_20261202_114125.csv,therm_voltage_bias,185,182,0.984
+three_faults_20261202_114125.csv,heater_power_loss,256,229,0.895
+three_faults_20261202_114125.csv,ph_offset_bias,460,451,0.98
+three_faults_20261202_114125.csv,therm_voltage_bias,90,90,1.0
