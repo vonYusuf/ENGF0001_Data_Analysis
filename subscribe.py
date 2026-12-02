@@ -64,7 +64,9 @@ def message_to_row(data):
     active = faults.get("last_active") or []
     # Blank (not False) when the stream sends no labels, e.g. in the live demo.
     row["fault_active"] = (len(active) > 0) if "last_active" in faults else ""
-    row["fault_names"] = ";".join(active)
+    # Labels arrive as {"name": "therm_voltage_bias", "id": 3}; accept plain strings too.
+    row["fault_names"] = ";".join(
+        f.get("name", str(f)) if isinstance(f, dict) else str(f) for f in active)
     row["received_at"] = round(time.time(), 3)
     return row
 
