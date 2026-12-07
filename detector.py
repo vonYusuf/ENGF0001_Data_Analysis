@@ -24,6 +24,8 @@ Usage:
     python detector.py replay data/single_fault_X.csv     # test offline on a recording (-v: every line)
     python detector.py replay --save                      # all recordings, results written to results/
     python detector.py live single_fault                  # run live; results saved to results/live_...
+    python detector.py live <stream> --no-score           # live demo: detections only, no TP/FP
+                                                          #   (-v: one line per message instead)
 
 Saved results (CSV, open in Excel or pandas):
     summary.csv      one row per stream: TP, TN, FP, FN, precision, recall, F1,
@@ -32,6 +34,7 @@ Saved results (CSV, open in Excel or pandas):
                      fraction of it alarmed, what the detector named it
     fault_types.csv  recall for each fault type
     alarms.csv       one row per alarm the detector raised (also without labels)
+    messages.csv     (live runs only) every message received, in subscribe.py's format
 """
 import contextlib
 import csv
@@ -40,6 +43,7 @@ import json
 import math
 import os
 import sys
+import time
 from collections import deque
 from pathlib import Path
 
@@ -735,25 +739,125 @@ def replay(paths, verbose=False, features=None, save_dir=None):
     return results
 
 
-def live(stream, save_dir):
+# Same columns, in the same order, as subscribe.py writes, so a live run's
+# messages.csv can be replayed later with: python detector.py replay <file>
+RAW_COLUMNS = [
+    "received_at",
+    "window_start", "window_end", "window_seconds", "window_samples",
+    "temperature_C_mean", "temperature_C_min", "temperature_C_max",
+    "pH_mean", "pH_min", "pH_max",
+    "rpm_mean", "rpm_min", "rpm_max",
+    "actuators_avg_heater_pwm", "actuators_avg_motor_pwm",
+    "actuators_avg_acid_pwm", "actuators_avg_base_pwm",
+    "dosing_l_acid", "dosing_l_base",
+    "heater_energy_Wh",
+    "photoevents",
+    "setpoints_temperature_C", "setpoints_pH", "setpoints_rpm",
+    "fault_active", "fault_names",
+]
+
+STATUS_EVERY_S = 10          # live display: one status line this often
+
+
+class LiveDisplay:
+    """Turns the detector's per-second results into a few readable lines.
+
+    Prints a line when an alarm starts, when it names a new suspect, and when it
+    ends, plus a short status line every STATUS_EVERY_S seconds. Returns the lines
+    instead of printing them, so it can be tested without a connection.
+    """
+
+    def __init__(self, scorer, scoring):
+        self.scorer, self.scoring = scorer, scoring
+        self.t0 = None
+        self.alarm_start = None
+        self.alarm_suspects = []
+        self.settling = False
+        self.n = 0
+
+    def clock(self, t):
+        s = max(0, int(round(t - self.t0)))
+        return f"{s // 60:3d}:{s % 60:02d}"
+
+    def update(self, result, row):
+        t = row.get("window_end")
+        if t is None:
+            return []
+        if self.t0 is None:
+            self.t0 = t
+        self.n += 1
+        lines, stamp = [], self.clock(t)
+        names = [s for s in (result["suspect"] or "").split(";") if s]
+
+        if result["settling"] and not self.settling:
+            lines.append(f"[{stamp}]  Setpoints changed - pausing {SETTLE_S} s while the "
+                         f"controller settles")
+        elif self.settling and not result["settling"]:
+            lines.append(f"[{stamp}]  Settled, detecting again")
+        self.settling = result["settling"]
+
+        if result["anomalous"] and self.alarm_start is None:
+            self.alarm_start, self.alarm_suspects = t, list(names)
+            lines.append(f"[{stamp}]  >>> ANOMALY  suspected: {', '.join(names) or 'unknown'}")
+        elif result["anomalous"]:
+            new = [s for s in names if s not in self.alarm_suspects]
+            if new:
+                self.alarm_suspects += new
+                lines.append(f"[{stamp}]      also suspected: {', '.join(new)}")
+        elif self.alarm_start is not None:
+            lasted = t - self.alarm_start
+            lines.append(f"[{stamp}]  <<< cleared after {lasted:.0f} s "
+                         f"({', '.join(self.alarm_suspects) or 'unknown'})")
+            self.alarm_start, self.alarm_suspects = None, []
+
+        if self.n % STATUS_EVERY_S == 0:
+            state = ("ANOMALY" if result["anomalous"]
+                     else "settling" if result["settling"] else "normal")
+            line = (f"[{stamp}]  {state:8s} score {result['score']:5.2f}   "
+                    f"T={row.get('temperature_C_mean', float('nan')):6.2f}  "
+                    f"pH={row.get('pH_mean', float('nan')):5.2f}  "
+                    f"rpm={row.get('rpm_mean', float('nan')):6.0f}   "
+                    f"alarms so far: {len(self.scorer.alarms)}")
+            # A latched sensor bias keeps the alarm on even when the score is low.
+            latched = [k for k, v in result["latched"].items() if v]
+            if latched:
+                line += f"   ({' + '.join(latched)} sensor step held)"
+            if self.scoring and row.get("fault_active") is not None:
+                m = self.scorer.metrics()
+                line += f"   TP={m['tp']} TN={m['tn']} FP={m['fp']} FN={m['fn']}"
+            lines.append(line)
+        return lines
+
+
+def live(stream, save_dir, scoring=True, verbose=False):
     from datetime import datetime
     from paho.mqtt import client as mqtt
 
     topic = f"bioreactor_sim/{stream}/telemetry/summary"
     detector, scorer = load_detector(), Scorer()
+    display = LiveDisplay(scorer, scoring)
     run_name = f"live_{stream}_{datetime.now():%Y%m%d_%H%M%S}"
     out_dir = save_dir / run_name
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # Raw copy of every message, in subscribe.py's format (replayable later).
+    raw_file = open(out_dir / "messages.csv", "w", newline="")
+    raw = csv.DictWriter(raw_file, fieldnames=RAW_COLUMNS, extrasaction="ignore", restval="")
+    raw.writeheader()
     start = {}
     seen = [0]
 
     def save():
+        raw_file.flush()
         with open(os.devnull, "w") as quiet, contextlib.redirect_stdout(quiet):
             save_results(out_dir, {run_name: scorer}, start)
 
     def on_connect(client, userdata, flags, reason_code, properties):
         if reason_code == 0:
             client.subscribe(topic)
-            print(f"Connected, detecting on {topic}. Results are saved to {out_dir}")
+            print(f"Connected, detecting on {topic}")
+            print(f"Scoring against labels: {'on' if scoring else 'off (--no-score)'}")
+            print(f"Saving to {out_dir}")
+            print(f"Status every {STATUS_EVERY_S} s; alarms are shown as they happen.\n")
         else:
             print(f"Failed to connect, reason code {reason_code}")
 
@@ -765,15 +869,19 @@ def live(stream, save_dir):
             row = row_from_message(json.loads(msg.payload.decode("utf-8")))
         except (UnicodeDecodeError, json.JSONDecodeError):
             return
+        raw.writerow({**row, "received_at": round(time.time(), 3),
+                      "fault_active": "" if row["fault_active"] is None else row["fault_active"]})
         start.setdefault(run_name, row.get("window_end"))
         result = detector.update(row)
+        actual = row.get("fault_active") if scoring else None
         if not result["settling"]:
-            scorer.update(result["anomalous"], row.get("fault_active"),
+            scorer.update(result["anomalous"], actual,
                           row.get("window_end"), row.get("fault_names", ""), result["suspect"])
-        line = format_line(result, row)
-        if row.get("fault_active") is not None:
-            line += f"  | {scorer.summary()}"
-        print(line)
+        if verbose:
+            print(format_line(result, row))
+        else:
+            for line in display.update(result, row):
+                print(line)
         # Save every 10 s, so results survive PyCharm's stop button (which may not
         # give the program a chance to run any clean-up code).
         seen[0] += 1
@@ -784,14 +892,23 @@ def live(stream, save_dir):
     client.on_connect = on_connect
     client.on_disconnect = on_disconnect
     client.on_message = on_message
-    client.connect("engf0001.cs.ucl.ac.uk", 1883)
+    try:
+        client.connect("engf0001.cs.ucl.ac.uk", 1883)
+    except OSError as e:
+        raw_file.close()
+        sys.exit(f"Could not reach the MQTT server ({e}). Check the network - "
+                 f"campus Wi-Fi may block port 1883.")
     try:
         client.loop_forever()
     except KeyboardInterrupt:
         pass
     finally:
         save()
-        print(f"\nFinal score: {scorer.summary()}\nResults saved to {out_dir}")
+        raw_file.close()
+        print(f"\nStopped after {seen[0]} messages, {len(scorer.alarms)} alarms.")
+        if scoring and scorer.metrics()["samples"]:
+            print(f"Final score: {scorer.summary()}")
+        print(f"Results saved to {out_dir}")
 
 
 if __name__ == "__main__":
@@ -809,6 +926,7 @@ if __name__ == "__main__":
                verbose="-v" in flags,
                save_dir=results_dir if "--save" in flags else None)
     elif mode == "live":
-        live(args[0] if args else "single_fault", results_dir)
+        live(args[0] if args else "single_fault", results_dir,
+             scoring="--no-score" not in flags, verbose="-v" in flags)
     else:
         print(__doc__)
