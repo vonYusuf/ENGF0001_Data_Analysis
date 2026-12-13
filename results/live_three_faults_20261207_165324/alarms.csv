@@ -1,0 +1,25 @@
+stream,alarm_no,start_s,duration_s,suspects,during_labelled_fault
+live_three_faults_20261207_165324,1,3,96,temperature loop;heater_power_loss,False
+live_three_faults_20261207_165324,2,300,17,therm_voltage_bias,False
+live_three_faults_20261207_165324,3,424,115,ph_offset_bias;heater_power_loss,False
+live_three_faults_20261207_165324,4,917,42,therm_voltage_bias,False
+live_three_faults_20261207_165324,5,1068,28,temperature loop,False
+live_three_faults_20261207_165324,6,1117,324,ph_offset_bias;heater_power_loss,False
+live_three_faults_20261207_165324,7,1445,19,temperature loop,False
+live_three_faults_20261207_165324,8,1623,60,temperature loop;therm_voltage_bias,False
+live_three_faults_20261207_165324,9,1694,101,heater_power_loss;therm_voltage_bias,False
+live_three_faults_20261207_165324,10,1806,176,heater_power_loss;ph_offset_bias,False
+live_three_faults_20261207_165324,11,1994,16,therm_voltage_bias,False
+live_three_faults_20261207_165324,12,2177,48,therm_voltage_bias;ph_offset_bias,False
+live_three_faults_20261207_165324,13,2291,19,therm_voltage_bias,False
+live_three_faults_20261207_165324,14,2361,10,therm_voltage_bias,False
+live_three_faults_20261207_165324,15,2382,15,heater_power_loss,False
+live_three_faults_20261207_165324,16,2459,11,ph_offset_bias,False
+live_three_faults_20261207_165324,17,2620,206,therm_voltage_bias;ph_offset_bias,False
+live_three_faults_20261207_165324,18,2880,20,temperature loop,False
+live_three_faults_20261207_165324,19,2955,66,ph_offset_bias,False
+live_three_faults_20261207_165324,20,3130,134,therm_voltage_bias;ph_offset_bias,False
+live_three_faults_20261207_165324,21,3275,64,heater_power_loss,False
+live_three_faults_20261207_165324,22,3341,22,ph_offset_bias,False
+live_three_faults_20261207_165324,23,3497,8,ph_offset_bias,False
+live_three_faults_20261207_165324,24,3563,13,ph_offset_bias,False

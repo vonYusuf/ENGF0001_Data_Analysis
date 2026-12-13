@@ -1,0 +1,2 @@
+stream,samples,tp,tn,fp,fn,precision,recall,f1,false_alarm_rate,faults,faults_caught,mean_delay_s,max_delay_s,alarms,false_alarms
+live_variable_setpoints_20261209_122539,12640,4149,5629,2332,530,0.6402,0.8867,0.7435,0.2929,84,78,2.5256,14,102,22

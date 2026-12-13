@@ -1,0 +1,3 @@
+stream,fault_type,samples,alarmed_samples,recall
+live_variable_setpoints_20261209_121521,heater_power_loss,133,133,1.0
+live_variable_setpoints_20261209_121521,ph_offset_bias,137,134,0.978

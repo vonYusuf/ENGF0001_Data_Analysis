@@ -1,0 +1,4 @@
+stream,fault_no,start_s,duration_s,faults,detected,delay_s,samples,alarmed_samples,alarmed_fraction,named_as
+live_variable_setpoints_20261209_121521,1,0,122,ph_offset_bias;heater_power_loss,True,3,116,113,0.974,temperature loop;stirring loop
+live_variable_setpoints_20261209_121521,2,143,48,heater_power_loss,True,0,45,45,1.0,ph_offset_bias;stirring loop
+live_variable_setpoints_20261209_121521,3,225,90,heater_power_loss;ph_offset_bias,True,0,86,86,1.0,stirring loop;ph_offset_bias
