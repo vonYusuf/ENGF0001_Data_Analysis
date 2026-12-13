@@ -79,6 +79,10 @@ ALARM_K = 2                # ...raise the alarm if at least K of them are above 
 CLEAR_K = 1                # ...clear it once at most CLEAR_K of them are above threshold
 SETTLE_S = 180             # after a setpoint change: ignore this many seconds of transient
 RELEARN_S = 60             # ...and re-learn actuator levels from the last RELEARN_S of it
+# Setpoints of the nofaults training data (temperature degC, pH, rpm). If the detector is
+# started while the stream runs at other setpoints (variable_setpoints changes them every
+# hour), the actuator levels it learnt do not apply, so it re-learns them first.
+DEFAULT_TRAINING_SETPOINTS = (30.0, 5.0, 1000.0)
 
 # Features that vote in the alarm decision. temp_error and heater_pwm are still computed
 # (they help name the fault) but do not vote: they stay abnormal for ~10 minutes while the
@@ -91,6 +95,13 @@ DECISION_FEATURES = ("heat_balance", "pH_error", "pH_pumps", "rpm_error", "motor
 # and pH never more than 0.9 from its setpoint).
 TEMP_STEP_C = 1.0          # temperature change over 2 s that counts as a sensor step
 PH_STEP = 2.0              # pH this far from setpoint counts as a sensor step
+# A pH bias APPEARING is sudden: within one message the lowest reading (pH_min) falls at
+# least this far below the previous mean (all 47 of 48 recorded onsets fell >= 3.08).
+# The slow undershoot after a bias clears (pH sinks ~2.5 below setpoint over 15-30 s)
+# never does, and the fast fall from the clearing spike (pH ~10) starts far above the
+# setpoint, so neither re-opens the latch.
+PH_SUDDEN_DROP = 2.5
+PH_FLOOR = 0.1             # pH reading at/below this is stuck at the sensor's lower limit
 # Direction in which a sensor reading steps when a bias APPEARS (-1 = down, +1 = up,
 # None = either). In every recording so far, all 8 temperature-bias and 7 pH-bias faults
 # started with the reading stepping down and ended with it stepping up. Knowing this
@@ -317,7 +328,10 @@ def train(baseline_paths, model_paths):
             if value is not None:
                 series[name].append(value)
 
+    setpoints = [(r.get("setpoints_temperature_C"), r.get("setpoints_pH"), r.get("setpoints_rpm"))
+                 for r in rows]
     params = {"heat_model": heat_model, "features": {}, "samples": len(rows),
+              "training_setpoints": max(set(setpoints), key=setpoints.count),
               "baseline_files": [Path(p).name for p in baseline_paths],
               "model_files": [Path(p).name for p in model_paths]}
     print(f"\nBaseline from {len(rows)} fault-free samples:")
@@ -386,9 +400,13 @@ class Detector:
         self.recent = deque(maxlen=WINDOW_N)      # True/False: sample above threshold?
         self.alarm = False
         self.setpoints = None
+        self.trained_setpoints = tuple(params.get("training_setpoints",
+                                                  DEFAULT_TRAINING_SETPOINTS))
         self.settle_left = 0
+        self.settle_reason = None     # "changed" or "new" while settling, for the display
         self.relearn = {name: deque(maxlen=RELEARN_S) for name in LEVEL_FEATURES}
         self.temps = deque(maxlen=3)              # last 3 temperature readings
+        self.prev_ph = None                       # previous pH mean (for sudden drops)
         self.temp_latch, self.ph_latch = Latch(TEMP_BIAS_STEP), Latch(PH_BIAS_STEP)
         # Seconds left during which a loop's features may not vote, because a sensor
         # step that the latch has already explained is still passing through them.
@@ -402,14 +420,23 @@ class Detector:
               row.get("setpoints_rpm"))
         if self.setpoints is not None and sp != self.setpoints:
             # Legitimate change: let the controller settle, then re-learn actuator levels.
-            self.settle_left = SETTLE_S
-            for buf in self.relearn.values():
-                buf.clear()
-            self.recent.clear()
-            self.alarm = False
-            self.temp_latch.reset()
-            self.ph_latch.reset()
+            self._start_relearn(SETTLE_S, "changed")
+        elif self.setpoints is None and None not in sp and sp != self.trained_setpoints:
+            # Started while the stream already runs at other setpoints than the training
+            # data: the reactor is not moving to them now, so no settling is needed, but
+            # the usual motor/heater/pump levels must be re-learnt before they can vote.
+            self._start_relearn(RELEARN_S, "new")
         self.setpoints = sp
+
+    def _start_relearn(self, seconds, reason):
+        self.settle_left = seconds
+        self.settle_reason = reason
+        for buf in self.relearn.values():
+            buf.clear()
+        self.recent.clear()
+        self.alarm = False
+        self.temp_latch.reset()
+        self.ph_latch.reset()
 
     def _update_latches(self, row):
         """Track sudden sensor steps.
@@ -432,7 +459,27 @@ class Detector:
             self.joined_mid_disturbance = False
 
         ph_err = _diff(row, "pH_mean", "setpoints_pH")
-        ph_step = ph_err if ph_err is not None and abs(ph_err) > PH_STEP else 0
+        ph_step = 0
+        if ph_err is not None:
+            sp, prev = row["setpoints_pH"], self.prev_ph
+            ph_min = row.get("pH_min")
+            ph_max = row.get("pH_max")
+            ph_min = row["pH_mean"] if ph_min is None else ph_min
+            ph_max = row["pH_mean"] if ph_max is None else ph_max
+            # At low setpoints (pH 3-3.5) a biased reading is stuck at the sensor's floor
+            # (0.00), so the controller cannot hide it and it never overshoots when the
+            # bias clears: it just jumps back up to near the setpoint. Only a jump up
+            # from the floor counts; at higher setpoints the controller pulls a crashed
+            # reading back up within ~2 s, and that rise must not end the latch.
+            from_floor = prev is not None and prev <= PH_FLOOR \
+                and ph_max - prev >= PH_SUDDEN_DROP
+            if ph_err > PH_STEP or from_floor:
+                ph_step = max(ph_err, ph_max - prev if from_floor else 0)   # bias clearing
+            elif (prev is not None and prev - sp < PH_STEP / 2      # started from normal
+                    and sp - ph_min > PH_STEP                        # ends far too low
+                    and prev - ph_min >= PH_SUDDEN_DROP):            # within one message
+                ph_step = -(sp - ph_min)          # sudden crash: bias appearing
+        self.prev_ph = row.get("pH_mean")
         if ph_err is None:
             ph_latched = self.ph_latch.sign != 0
         else:
@@ -514,6 +561,7 @@ class Detector:
             "score": round(score, 3),
             "suspect": suspect if self.alarm else None,
             "settling": settling,
+            "settling_reason": self.settle_reason if settling else None,
             "latched": latched or {"temperature": False, "pH": False},
             "z": {k: round(v, 2) for k, v in z.items()},
         }
@@ -790,8 +838,14 @@ class LiveDisplay:
         names = [s for s in (result["suspect"] or "").split(";") if s]
 
         if result["settling"] and not self.settling:
-            lines.append(f"[{stamp}]  Setpoints changed - pausing {SETTLE_S} s while the "
-                         f"controller settles")
+            sp = (f"{row.get('setpoints_temperature_C')} degC, pH {row.get('setpoints_pH')}, "
+                  f"{row.get('setpoints_rpm')} rpm")
+            if result.get("settling_reason") == "new":
+                lines.append(f"[{stamp}]  Setpoints ({sp}) differ from training - learning "
+                             f"the normal motor/heater/pump levels for {RELEARN_S} s")
+            else:
+                lines.append(f"[{stamp}]  Setpoints changed to {sp} - pausing {SETTLE_S} s "
+                             f"while the controller settles")
         elif self.settling and not result["settling"]:
             lines.append(f"[{stamp}]  Settled, detecting again")
         self.settling = result["settling"]
