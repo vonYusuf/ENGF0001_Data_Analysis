@@ -1,0 +1,4 @@
+stream,fault_no,start_s,duration_s,faults,detected,delay_s,samples,alarmed_samples,alarmed_fraction,named_as
+live_three_faults_20261214_123322,1,0,124,therm_voltage_bias;heater_power_loss,True,3,118,91,0.771,temperature loop;heater_power_loss
+live_three_faults_20261214_123322,2,196,316,therm_voltage_bias;heater_power_loss,True,1,299,298,0.997,therm_voltage_bias
+live_three_faults_20261214_123322,3,537,6,therm_voltage_bias,True,1,6,5,0.833,therm_voltage_bias

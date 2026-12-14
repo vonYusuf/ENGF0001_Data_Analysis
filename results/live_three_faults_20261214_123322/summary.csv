@@ -1,0 +1,2 @@
+stream,samples,tp,tn,fp,fn,precision,recall,f1,false_alarm_rate,faults,faults_caught,mean_delay_s,max_delay_s,alarms,false_alarms
+live_three_faults_20261214_123322,579,394,149,7,29,0.9825,0.9314,0.9563,0.0449,3,3,1.6667,3,3,0

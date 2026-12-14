@@ -1,0 +1,3 @@
+stream,fault_type,samples,alarmed_samples,recall
+live_three_faults_20261214_123322,heater_power_loss,98,98,1.0
+live_three_faults_20261214_123322,therm_voltage_bias,423,394,0.931
